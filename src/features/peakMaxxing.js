@@ -49,7 +49,7 @@ const buildBody = () => {
           style="position:absolute;left:50%;top:-3px;width:3px;height:16px;border-radius:2px;background:white;box-shadow:0 0 0 1px rgb(0 0 0 / 75%);transform:translateX(-50%);transition:left 200ms ease-out"
         ></span>
       </div>
-      <div class="text-xs text-slate-400 text-center">Max growth</div>
+      <div class="text-xs text-white/55 text-center">Max growth</div>
       <div class="mt-1" data-target></div>
     </div>`;
   return body;

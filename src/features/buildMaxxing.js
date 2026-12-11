@@ -14,7 +14,7 @@ import {
   quote,
 } from "../api/game.js";
 import { confirmBuild, upgradeStructure } from "../api/intents.js";
-import { addSection } from "../ui/panel.js";
+import { addSection, BUTTON_CLASS, INPUT_CLASS } from "../ui/panel.js";
 
 const LABELS = {
   buildCity: "City",
@@ -393,19 +393,19 @@ const buildBody = () => {
   const body = document.createElement("div");
   body.className = "flex flex-col gap-2 text-sm";
   body.innerHTML = `
-    <select class="w-full px-1 py-1 bg-gray-700/50 border border-slate-500 rounded-md text-white" data-entity>
+    <select class="${INPUT_CLASS}" data-entity>
       ${MAXXING_ACTIONS.map(
         (action) => `<option value="${action}">${LABELS[action]}</option>`,
       ).join("")}
     </select>
     <input type="number" min="1" step="1" value="1"
-      class="w-full px-1 py-1 bg-gray-700/50 border border-slate-500 rounded-md text-white" data-count />
-    <button class="w-full px-1 py-1 cursor-pointer bg-gray-700/50 hover:bg-gray-600 border border-slate-500 rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed" data-run>
+      class="${INPUT_CLASS}" data-count />
+    <button class="${BUTTON_CLASS}" data-run>
       Activate
     </button>
     <div class="flex items-center justify-between gap-2 text-xs">
-      <span class="text-slate-400" data-status>Idle</span>
-      <span class="text-slate-400" data-cost></span>
+      <span class="text-white/55" data-status>Idle</span>
+      <span class="text-white/55" data-cost></span>
     </div>`;
   return body;
 };
@@ -434,7 +434,7 @@ const showCost = async (body) => {
 
   label.textContent = formatGold(projectStartingCost(action, count));
   label.classList.remove("text-red-400");
-  label.classList.add("text-slate-400");
+  label.classList.add("text-white/55");
 
   const price = await quote(action, count);
 
@@ -456,7 +456,7 @@ const showCost = async (body) => {
   const shown = `${price.exact ? "" : "~"}${formatGold(total)}`;
   label.textContent = shown;
   label.classList.toggle("text-red-400", !affordable);
-  label.classList.toggle("text-slate-400", affordable);
+  label.classList.toggle("text-white/55", affordable);
   button.disabled = !affordable;
 };
 

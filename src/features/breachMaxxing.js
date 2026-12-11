@@ -1,11 +1,9 @@
-import { addSection } from "../ui/panel.js";
+import { addSection, BUTTON_CLASS } from "../ui/panel.js";
 
 let removeSection = null;
 let controller = null;
 let body = null;
 let lastTarget = null;
-const buttonClass =
-  "w-full cursor-pointer px-1 py-1 bg-gray-700/50 hover:bg-gray-600 border rounded-md border-slate-500 transition-colors";
 
 const feature = {
   id: "breachMaxxing",
@@ -16,11 +14,11 @@ const feature = {
     body.className = "flex flex-col gap-2 text-sm";
     body.innerHTML = `
       <label class="flex items-center gap-2">
-        <input type="checkbox" data-only-target />
+        <input type="checkbox" class="accent-malibu-blue" data-only-target />
         <span>Only target</span>
       </label>
-      <button type="button" class="${buttonClass}" data-pick>Select target</button>
-      <button type="button" class="${buttonClass}" data-refresh disabled>Recalculate</button>
+      <button type="button" class="${BUTTON_CLASS}" data-pick>Select target</button>
+      <button type="button" class="${BUTTON_CLASS}" data-refresh disabled>Recalculate</button>
       <p class="text-xs" role="status" aria-live="polite" data-status hidden></p>
       <div class="flex flex-col gap-2 text-xs" aria-live="polite" data-result></div>`;
     const pick = body.querySelector("[data-pick]"),

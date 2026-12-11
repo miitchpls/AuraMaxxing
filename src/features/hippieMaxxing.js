@@ -38,7 +38,7 @@ const buildBody = () => {
   body.className = "flex flex-col gap-2 text-sm";
   body.innerHTML = `
     <label class="flex items-center gap-2">
-      <input type="checkbox" data-toggle />
+      <input type="checkbox" class="accent-malibu-blue" data-toggle />
       <span>Automatic alliances</span>
     </label>`;
   return body;
