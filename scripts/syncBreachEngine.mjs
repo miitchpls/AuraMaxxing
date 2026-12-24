@@ -54,12 +54,22 @@ const KEPT = [
   { filter: /\/engine-lib\/src\/Util\.ts$/, names: ["within"] },
 ];
 
+const sliceMethod = (source, signature) => {
+  const start = source.indexOf(`  ${signature}`);
+  const end = source.indexOf("\n  }", start) + 4;
+  if (start < 0 || end < start)
+    throw new Error(`OpenFront method changed: ${signature}`);
+  return source.slice(start, end);
+};
+
 const result = await build({
   absWorkingDir: parent,
   stdin: {
     contents: `export { SAMLauncherExecution } from '@openfront/engine/execution/SAMLauncherExecution';
 export { ParabolaUniversalPathFinder } from '@openfront/engine/pathfinding/PathFinder.Parabola';
-export { UnitGrid } from '@openfront/engine-lib/game/UnitGrid';`,
+export { UnitGrid } from '@openfront/engine-lib/game/UnitGrid';
+export { nextSiloDeparture, pickLaunchSilo } from '@openfront/engine-lib/game/SiloLaunch';
+export { EngineConfig } from '@openfront/engine/configuration/EngineConfig';`,
     resolveDir: parent,
     loader: "ts",
   },
@@ -111,20 +121,31 @@ export { UnitGrid } from '@openfront/engine-lib/game/UnitGrid';`,
         }
 
         builder.onLoad(
+          { filter: /\/configuration\/EngineConfig\.ts$/ },
+          async (args) => {
+            const source = await readFile(args.path, "utf8");
+            const methods = [
+              "defaultNukeTargetableRange(): number",
+              "defaultSamMissileSpeed(): number",
+            ].map((signature) => sliceMethod(source, signature));
+            return {
+              loader: "ts",
+              contents: `export class EngineConfig {\n${methods.join("\n")}\n}`,
+            };
+          },
+        );
+
+        builder.onLoad(
           { filter: /\/pathfinding\/PathFinder\.ts$/ },
           async (args) => {
             const source = await readFile(args.path, "utf8");
-            const start = source.indexOf("  static Air(game: Game)");
-            const end = source.indexOf("\n  }", start) + 4;
-            if (start < 0 || end < start)
-              throw new Error("OpenFront Air path factory changed");
             return {
               loader: "ts",
               resolveDir: path.dirname(args.path),
               contents: `
 import { AirPathFinder } from './PathFinder.Air';
 import { PathFinderBuilder } from './PathFinderBuilder';
-export class PathFinding { ${source.slice(start, end)} }
+export class PathFinding { ${sliceMethod(source, "static Air(game: Game)")} }
 `,
             };
           },

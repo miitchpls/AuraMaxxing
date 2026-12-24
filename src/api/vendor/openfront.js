@@ -105,6 +105,7 @@ var stub = new Proxy(function() {
   apply: () => stub,
   construct: () => stub
 });
+var SnapshotError = stub;
 var zInt = stub;
 var zNum = stub;
 var zTile = stub;
@@ -1248,10 +1249,29 @@ var UnitGrid = class {
   }
   restoreSnapshot(cells, unit) {
     const width = this.grid[0]?.length ?? 0;
+    if (cells.length !== this.grid.length * width) {
+      throw new SnapshotError(`unit grid has ${cells.length} cells`);
+    }
     cells.forEach((entries, i) => {
-      const cell = this.grid[Math.floor(i / width)][i % width];
+      const [x, y] = [i % width, Math.floor(i / width)];
+      const cell = this.grid[y][x];
       for (const [type, refs] of entries) {
-        cell.set(type, new Set(refs.map(unit)));
+        const kept = refs.map(unit).filter((u) => u !== null);
+        const units = new Set(kept);
+        for (const u of units) {
+          const tile = u.tile();
+          const [gridX, gridY] = this.getGridCoords(
+            this.gm.x(tile),
+            this.gm.y(tile)
+          );
+          if (u.type() !== type || gridX !== x || gridY !== y) {
+            throw new SnapshotError(`unit grid misplaces a ${u.type()}`);
+          }
+        }
+        if (cell.has(type) || units.size !== kept.length) {
+          throw new SnapshotError("unit grid lists a unit twice");
+        }
+        cell.set(type, units);
       }
     });
   }
@@ -1469,8 +1489,39 @@ var UnitGrid = class {
     return false;
   }
 };
+
+// packages/engine-lib/src/game/SiloLaunch.ts
+function nextSiloDeparture(prevDeparture, launchTick) {
+  return Math.max(launchTick + 1, prevDeparture + 1);
+}
+function pickLaunchSilo(map, candidates, target, now, nukeSpeed) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const candidate of candidates) {
+    const wait = Math.max(0, candidate.lastDeparture - now);
+    const score = wait * nukeSpeed + map.manhattanDist(candidate.tile, target);
+    if (score < bestScore || score === bestScore && best !== null && candidate.tile < best.tile) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+// packages/engine/src/configuration/EngineConfig.ts
+var EngineConfig = class {
+  defaultNukeTargetableRange() {
+    return 150;
+  }
+  defaultSamMissileSpeed() {
+    return 12;
+  }
+};
 export {
+  EngineConfig,
   ParabolaUniversalPathFinder,
   SAMLauncherExecution,
-  UnitGrid
+  UnitGrid,
+  nextSiloDeparture,
+  pickLaunchSilo
 };

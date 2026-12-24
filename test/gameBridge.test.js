@@ -46,19 +46,36 @@ class BuildUnitIntentEvent {
     this.rocketDirectionUp = rocketDirectionUp;
   }
 }
+// Bundled constructors lose their names, so the handlers must identify them.
+const transportHandlers = [
+  [BuildUnitIntentEvent, function onBuildUnitIntent() {}],
+  [SendUpgradeStructureIntentEvent, function onSendUpgradeStructureIntent() {}],
+  [SendAllianceRequestIntentEvent, function onSendAllianceRequest() {}],
+  [
+    SendAllianceExtensionIntentEvent,
+    function onSendAllianceExtensionIntent() {},
+  ],
+].map(([eventType, callback]) => {
+  Object.defineProperty(eventType, "name", { value: "minified" });
+  return { eventType, callback };
+});
+const pageBus = {
+  listeners: new Map(
+    transportHandlers.map(({ eventType, callback }) => [
+      eventType,
+      [{ callback: (event) => callback(event) }],
+    ]),
+  ),
+};
+const lobbyBus = {
+  listeners: new Map(),
+  subscriptions: new Set(transportHandlers),
+  parent: pageBus,
+};
 const eventBus = {
-  listeners: new Map([
-    [BuildUnitIntentEvent, [function onBuildUnitIntent() {}]],
-    [
-      SendUpgradeStructureIntentEvent,
-      [function onSendUpgradeStructureIntent() {}],
-    ],
-    [SendAllianceRequestIntentEvent, [function onSendAllianceRequest() {}]],
-    [
-      SendAllianceExtensionIntentEvent,
-      [function onSendAllianceExtensionIntent() {}],
-    ],
-  ]),
+  listeners: new Map(),
+  subscriptions: new Set(),
+  parent: lobbyBus,
   emit: (event) => emitted.push(event),
 };
 const other = {
@@ -339,11 +356,8 @@ const rules = {
   SiloCooldown: () => 90,
   samRange: (l) => 150 - 480 / (l + 5),
   maxSamRange: () => 150,
-  defaultSamMissileSpeed: () => 12,
-  defaultNukeTargetableRange: () => 150,
   msPerTick: () => 100,
   structureMinDist: () => 15,
-  samUpgradeDuration: () => 45,
 };
 const unit = (id, level, friendly = false, underConstruction = false) => ({
   id: () => id,

@@ -100,10 +100,8 @@ export function runScenario(options: any) {
     height,
     width,
     nukeSpeed: cfg.nukeSpeed(UnitType.AtomBomb),
-    samSpeed: cfg.defaultSamMissileSpeed(),
     samCooldown: cfg.SAMCooldown(),
     siloCooldown: cfg.SiloCooldown(),
-    targetableRange: cfg.defaultNukeTargetableRange(),
     maxSamRange: cfg.maxSamRange(),
     msPerTick: cfg.msPerTick(),
     structureSpacing: 16,
@@ -298,6 +296,7 @@ export function runScenario(options: any) {
 const cases = [
   { name: "one silo", levels: [101] },
   { name: "two silos" },
+  { name: "uneven silos", levels: [90, 11] },
   { name: "all orders at once", gap: 0 },
   { name: "two 51", levels: [51, 51], count: 102, siloSpacing: 16 },
   { name: "two 52+51", levels: [52, 51], count: 103, siloSpacing: 16 },

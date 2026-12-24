@@ -22,7 +22,8 @@ reuses existing silos and compares balanced and incremental upgrades across up
 to five sites, with at most 300 bombs. The sites are the nearest existing silos,
 then up to four empty buildable positions near the closest silo. Ownership,
 terrain, bounds and structure spacing are checked. Other existing silos remain
-in the simulation because the game chooses the nearest available launcher.
+in the simulation because the game launches each bomb from the silo where it
+lands soonest, counting the wait behind that silo's earlier launches.
 The result is the cheapest passing plan among these candidates, not a global
 optimum over every possible position and distribution of levels.
 
@@ -35,18 +36,17 @@ does not mean no breach is possible. The calculator does not implement Burst.
 
 - `npm test`: calculator, cost ordering, bridge snapshot, input cleanup and
   existing features.
-- `npm run test:breach-engine`: checks vendored source freshness, then 13 scenarios
+- `npm run test:breach-engine`: checks vendored source freshness, then 14 scenarios
   against the parent OpenFront engine. Compares trajectories point for point,
   SAM launch ticks and targets, first impact tick and breach outcome. Requires
-  the parent repo's installed dependencies. Verified against `31937823c`.
+  the parent repo's installed dependencies. Verified against `52759d1a8`.
 - Browser fixture: singleplayer, no nations or tribes, infinite gold and instant
   builds; one enemy SAM 100 and own silos 50 and 51. Software rendering was
   enabled only in the test browser to allow the headless local run.
 
-For the test target 600 tiles east of the first silo, 50+51 and 51+51 are blocked;
-52+51 and 34+34+33 breach with ×5 orders every tick. With existing 50+51 silos,
-52+51 and 103 bombs cost 79.25M additional gold. Starting from one level-1 silo,
-the candidate search prefers 34+34+33 and 101 bombs at 175.75M. These are fixture
+For the test target 600 tiles east of the first silo, 101 and 90+11 are blocked;
+50+51 and 34+34+33 breach with ×5 orders every tick. Starting from one level-1
+silo, the candidate search prefers 51+50 and 101 bombs. These are fixture
 results, not universal formulas: moving the launch site changes the outcome.
 
 Page-world imports exercise the real game and panel but do not validate Chrome's

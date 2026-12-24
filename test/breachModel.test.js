@@ -19,10 +19,8 @@ const snapshot = {
     height: 800,
     msPerTick: 100,
     nukeSpeed: 10,
-    targetableRange: 150,
     siloCooldown: 90,
     samCooldown: 90,
-    samSpeed: 12,
     maxSamRange: 150,
     structureSpacing: 16,
   },
@@ -40,7 +38,12 @@ const snapshot = {
 };
 const run = (s, count, gap = 1) =>
   simulate(s, makeSalvo(s, s.silos, count, gap));
-assert.equal(run(snapshot, 101).breached, false);
+assert.equal(run(snapshot, 101).breached, true);
+const uneven = {
+  ...snapshot,
+  silos: snapshot.silos.map((s, i) => ({ ...s, level: [90, 11][i] })),
+};
+assert.equal(run(uneven, 101).breached, false);
 assert.equal(run(snapshot, 101, 0).breached, true);
 assert.equal(
   run({ ...snapshot, silos: [{ ...snapshot.silos[0], level: 101 }] }, 101)
@@ -85,8 +88,16 @@ assert.equal(
 );
 const salvo = makeSalvo(snapshot, snapshot.silos, 101);
 assert.equal(salvo[0].firstMotion, 3);
-assert.equal(salvo[50].firstMotion, 13);
-assert.equal(salvo.at(-1).firstMotion, 63);
+assert.deepEqual(
+  salvo.slice(0, 5).map(({ silo, firstMotion }) => [silo, firstMotion]),
+  [
+    [1, 3],
+    [1, 4],
+    [2, 3],
+    [1, 5],
+    [2, 4],
+  ],
+);
 const path = trajectory(snapshot.silos[0], snapshot.target, snapshot.rules);
 assert.deepEqual({ x: path[0].x, y: path[0].y }, { x: 200, y: 400 });
 assert.deepEqual({ x: path.at(-1).x, y: path.at(-1).y }, snapshot.target);
@@ -97,15 +108,15 @@ assert.ok(
   ),
 );
 const result = await calculate(snapshot);
-assert.deepEqual(result.plan.levels, [52, 51]);
-assert.equal(result.plan.bombs, 103);
+assert.deepEqual(result.plan.levels, [50, 51]);
+assert.equal(result.plan.bombs, 101);
 assert.equal(result.plan.orderSeconds, 2);
-assert.equal(result.plan.cost, "77250000");
+assert.equal(result.plan.cost, "75750000");
 const fromOne = await calculate({
   ...snapshot,
   silos: [{ ...snapshot.silos[0], level: 1 }],
 });
-assert.deepEqual(fromOne.plan.levels, [34, 34, 33]);
+assert.deepEqual(fromOne.plan.levels, [51, 50]);
 assert.equal(fromOne.plan.bombs, 101);
 assert.equal(fromOne.plan.cost, "75750000");
 assert.deepEqual(await calculate({ ...snapshot, siloCost: null }), result);

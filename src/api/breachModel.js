@@ -1,24 +1,29 @@
 import { simulate, trajectory } from "./breachSimulation.js";
+import { nextSiloDeparture, pickLaunchSilo } from "./vendor/openfront.js";
 export { simulate, trajectory } from "./breachSimulation.js";
 export const available = () => true;
 const manhattan = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
 
 export function makeSalvo(snapshot, silos, count, gap = 1, directionUp = true) {
   const { target, rules } = snapshot;
-  const ordered = silos
-    .map((s) => ({
-      ...s,
-      queue: [...s.queue],
-      path: trajectory(s, target, rules, directionUp),
-    }))
-    .sort((a, b) => manhattan(a, target) - manhattan(b, target));
+  const launchers = silos.map((s) => ({
+    ...s,
+    tile: s.y * rules.width + s.x,
+    lastDeparture: 0,
+    queue: [...s.queue],
+    path: trajectory(s, target, rules, directionUp),
+  }));
+  const distances = new Map(
+    launchers.map((s) => [s.tile, manhattan(s, target)]),
+  );
+  const map = { manhattanDist: (tile) => distances.get(tile) };
   const bombs = [];
   let processedTick = -1;
   for (let i = 0; i < count; i++) {
     const created = Math.floor(i / 5) * gap + 2;
     while (processedTick < created) {
       processedTick++;
-      for (const silo of ordered) {
+      for (const silo of launchers) {
         if (
           silo.queue.length &&
           processedTick - silo.queue[0] >= rules.siloCooldown
@@ -26,12 +31,15 @@ export function makeSalvo(snapshot, silos, count, gap = 1, directionUp = true) {
           silo.queue.shift();
       }
     }
-    const silo = ordered.find((s) => s.queue.length < s.level);
+    const silo = pickLaunchSilo(
+      map,
+      launchers.filter((s) => s.queue.length < s.level),
+      null,
+      created,
+      rules.nukeSpeed,
+    );
     if (!silo) continue;
-    let lastDeparture = 0;
-    for (const tick of silo.queue)
-      lastDeparture = Math.max(tick + 1, lastDeparture + 1);
-    const firstMotion = Math.max(created, lastDeparture) + 1;
+    const firstMotion = Math.max(created, silo.lastDeparture) + 1;
     bombs.push({
       id: i,
       silo: silo.id,
@@ -41,6 +49,7 @@ export function makeSalvo(snapshot, silos, count, gap = 1, directionUp = true) {
       impact: firstMotion + silo.path.length - 2,
     });
     silo.queue.push(created);
+    silo.lastDeparture = nextSiloDeparture(silo.lastDeparture, created);
   }
   return bombs;
 }

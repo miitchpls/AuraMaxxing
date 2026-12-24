@@ -144,16 +144,26 @@ const troops = async ({ id }) => {
   });
 };
 
+// The build menu holds a scoped bus, which wraps each handler before passing it
+// to its parent. Only the scope's own subscriptions keep the original.
+function* busHandlers(eventBus) {
+  for (let bus = eventBus; bus; bus = bus.parent) {
+    for (const { eventType, callback } of bus.subscriptions ?? []) {
+      yield [eventType, callback];
+    }
+    for (const [type, listeners] of bus.listeners ?? []) {
+      for (const { callback } of listeners) yield [type, callback];
+    }
+  }
+}
+
 // The extension cannot import constructors from the game's bundle, but the bus
 // keeps the exact runtime constructor identities registered by its transport.
 const findEventType = (eventBus, constructorName, transportHandler) => {
-  if (!(eventBus?.listeners instanceof Map)) return null;
-  for (const [type, listeners] of eventBus.listeners) {
-    if (type.name === constructorName) return type;
+  for (const [type, handler] of busHandlers(eventBus)) {
     if (
-      listeners.some((listener) =>
-        Function.prototype.toString.call(listener).includes(transportHandler),
-      )
+      type.name === constructorName ||
+      Function.prototype.toString.call(handler).includes(transportHandler)
     ) {
       return type;
     }
@@ -399,11 +409,8 @@ const breachState = async ({
     "SiloCooldown",
     "samRange",
     "maxSamRange",
-    "defaultSamMissileSpeed",
-    "defaultNukeTargetableRange",
     "msPerTick",
     "structureMinDist",
-    "samUpgradeDuration",
   ];
   if (
     !player ||
@@ -453,7 +460,7 @@ const breachState = async ({
               start: state.samUpgradeStartTick - tick,
               end:
                 state.samUpgradeStartTick +
-                (state.samUpgradeDuration ?? config.samUpgradeDuration()) -
+                state.samUpgradeDuration -
                 tick,
               from: state.samUpgradeStartRange,
             }
@@ -542,10 +549,8 @@ const breachState = async ({
       width: game.width(),
       msPerTick: config.msPerTick(),
       nukeSpeed: config.nukeSpeed("Atom Bomb"),
-      targetableRange: config.defaultNukeTargetableRange(),
       samCooldown: config.SAMCooldown(),
       siloCooldown: config.SiloCooldown(),
-      samSpeed: config.defaultSamMissileSpeed(),
       maxSamRange: config.maxSamRange(),
       structureSpacing: config.structureMinDist() + 1,
     },

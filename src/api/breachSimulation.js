@@ -1,4 +1,5 @@
 import {
+  EngineConfig,
   ParabolaUniversalPathFinder,
   SAMLauncherExecution,
   UnitGrid,
@@ -7,6 +8,10 @@ import {
 const ATOM = "Atom Bomb";
 const INTERCEPTOR = "SAM Missile";
 export const available = () => true;
+
+const engineConfig = new EngineConfig();
+const TARGETABLE_RANGE = engineConfig.defaultNukeTargetableRange();
+const SAM_MISSILE_SPEED = engineConfig.defaultSamMissileSpeed();
 
 const geometry = (rules) => ({
   width: () => rules.width,
@@ -29,8 +34,8 @@ export function trajectory(from, to, rules, directionUp = true) {
       x,
       y,
       targetable:
-        (x - from.x) ** 2 + (y - from.y) ** 2 < rules.targetableRange ** 2 ||
-        (x - to.x) ** 2 + (y - to.y) ** 2 < rules.targetableRange ** 2,
+        (x - from.x) ** 2 + (y - from.y) ** 2 < TARGETABLE_RANGE ** 2 ||
+        (x - to.x) ** 2 + (y - to.y) ** 2 < TARGETABLE_RANGE ** 2,
     };
   });
 }
@@ -56,9 +61,9 @@ export function simulate(snapshot, bombs, { trace = false } = {}) {
     buildUnit: (type, tile, params) => unit(type, tile, defender, params),
   };
   const config = {
-    defaultSamMissileSpeed: () => rules.samSpeed,
+    defaultSamMissileSpeed: () => SAM_MISSILE_SPEED,
     maxSamRange: () => rules.maxSamRange,
-    defaultNukeTargetableRange: () => rules.targetableRange,
+    defaultNukeTargetableRange: () => TARGETABLE_RANGE,
     SAMCooldown: () => rules.samCooldown,
     gameConfig: () => ({ gameType: "Singleplayer" }),
     dynamicSamRange: (sam, at) => {
@@ -195,7 +200,7 @@ export function simulate(snapshot, bombs, { trace = false } = {}) {
             const defended =
               game.nearbyUnits(
                 nuke.tile(),
-                rules.samSpeed,
+                SAM_MISSILE_SPEED,
                 INTERCEPTOR,
                 ({ unit: u }) => u.targetUnit() === nuke,
               ).length > 0;
