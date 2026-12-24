@@ -6,8 +6,9 @@ const WIDTH_PX = 220;
 
 // Tailwind classes are lifted from the game's own components: its stylesheet
 // only contains classes found in its source, so an invented one renders nothing.
+// The top HUD row sits at 1000: any lower and the leaderboard covers our header.
 const PANEL_CLASS =
-  "fixed z-999 flex flex-col p-2 hud-panel rounded-lg text-white select-none";
+  "fixed z-[1001] flex flex-col p-2 hud-panel rounded-lg text-white select-none";
 const TOGGLE_CLASS =
   "cursor-pointer px-2 rounded-md text-white/70 hover:text-white hover:bg-white/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 // One card per feature: the section is the card, everything it needs lives
