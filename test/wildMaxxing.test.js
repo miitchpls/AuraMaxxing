@@ -258,7 +258,10 @@ world.tick += 20;
 await assert.rejects(step(run, { signal: AbortSignal.abort() }));
 assert.equal(count("landAttack"), 0);
 world.attacks = false;
-assert.deepEqual(await step(run), { text: "Attacks unavailable", stop: true });
+assert.deepEqual(await step(run), {
+  text: "Attacks unavailable",
+  decided: true,
+});
 
 // Turned off: an order still on its way is waited for, then called back too.
 const keepPlaying = (work, everyTick = () => {}) => {

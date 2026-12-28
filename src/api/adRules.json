@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||introjava.com/assets/js/",
+      "resourceTypes": ["script"],
+      "initiatorDomains": ["openfront.io", "localhost"]
+    }
+  },
+  {
+    "id": 2,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||cdn.intergient.com^",
+      "resourceTypes": ["script"],
+      "initiatorDomains": ["openfront.io", "localhost"]
+    }
+  },
+  {
+    "id": 3,
+    "priority": 1,
+    "action": {
+      "type": "block"
+    },
+    "condition": {
+      "urlFilter": "||html-load.cc^",
+      "resourceTypes": ["script"],
+      "initiatorDomains": ["openfront.io", "localhost"]
+    }
+  }
+]

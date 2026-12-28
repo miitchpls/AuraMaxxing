@@ -155,7 +155,7 @@ export const step = async (run, { signal, onWait } = {}) => {
     { reserve, limit, minimum: tileCost },
     { signal, onWait },
   );
-  if (!result.ready) return { text: "Attacks unavailable", stop: true };
+  if (!result.ready) return { text: "Attacks unavailable", decided: true };
   run.nextDecision = result.tick + DECISION_TICKS;
   if (result.sent) {
     run.lastSent = result.troops;
@@ -266,10 +266,6 @@ const enable = () => {
           ? await step(run, { signal, onWait })
           : { text: "Waiting for the next match" };
         if (signal.aborted) return;
-        if (result.stop) {
-          stop(result.text);
-          return;
-        }
         show(run, result.text);
         await wait(
           result.decided ? DECISION_PAUSE_MS : POLL_INTERVAL_MS,

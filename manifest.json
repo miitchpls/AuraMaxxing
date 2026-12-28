@@ -26,9 +26,9 @@
   "declarative_net_request": {
     "rule_resources": [
       {
-        "id": "auramaxxing-admiral",
+        "id": "auramaxxing-ads",
         "enabled": true,
-        "path": "src/api/admiralRules.json"
+        "path": "src/api/adRules.json"
       }
     ]
   }

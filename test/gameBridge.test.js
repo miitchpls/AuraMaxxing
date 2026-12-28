@@ -796,4 +796,13 @@ emitted.length = 0;
 assert.equal((await attack(1000)).sent, true);
 assert.equal(emitted.length, 1);
 
+// The live site can run an older build whose bus lists bare functions.
+lobbyBus.subscriptions = new Set();
+pageBus.listeners = new Map(
+  transportHandlers.map(({ eventType, callback }) => [eventType, [callback]]),
+);
+emitted.length = 0;
+assert.equal((await attack(1000)).sent, true);
+assert.equal(emitted.length, 1);
+
 console.log("gameBridge ok");

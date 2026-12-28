@@ -145,14 +145,17 @@ const troops = async ({ id }) => {
 };
 
 // The build menu holds a scoped bus, which wraps each handler before passing it
-// to its parent. Only the scope's own subscriptions keep the original.
+// to its parent. Only the scope's own subscriptions keep the original. The live
+// site can run an older build than the repo, whose bus lists bare functions.
 function* busHandlers(eventBus) {
   for (let bus = eventBus; bus; bus = bus.parent) {
     for (const { eventType, callback } of bus.subscriptions ?? []) {
       yield [eventType, callback];
     }
     for (const [type, listeners] of bus.listeners ?? []) {
-      for (const { callback } of listeners) yield [type, callback];
+      for (const listener of listeners) {
+        yield [type, listener.callback ?? listener];
+      }
     }
   }
 }

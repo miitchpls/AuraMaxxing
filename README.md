@@ -21,7 +21,7 @@ Features that act for you are **off until you turn them on**.
 | **HippieMaxxing** | Sends alliance requests and extends expiring alliances on its own. |
 | **BreachMaxxing** | Pick a target: it finds the cheapest atom-bomb salvo that gets through the SAMs defending it, with silo positions, levels, direction and gold cost. It simulates the game's own SAM code ([details](docs/breach-maxxing.md)) and sends nothing. |
 | **PeakMaxxing** | Shows troop growth against its maximum, and where you sit relative to the troop count that maximises it. |
-| **AdMaxxing** | Removes the ad containers and blocks the anti-adblock script, so the game runs with no banner and no nag. |
+| **AdMaxxing** | Blocks the ad network and anti-adblock scripts and removes any ad container left, so the game runs with no banner and no nag. |
 
 ## Install
 
