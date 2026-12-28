@@ -6,13 +6,15 @@ import adMaxxing from "./features/adMaxxing.js";
 import buildMaxxing from "./features/buildMaxxing.js";
 import flashMaxxing from "./features/flashMaxxing.js";
 import hippieMaxxing from "./features/hippieMaxxing.js";
+import normandyMaxxing from "./features/normandyMaxxing.js";
 import peakMaxxing from "./features/peakMaxxing.js";
+import wildMaxxing from "./features/wildMaxxing.js";
 
 import * as breach from "./api/breachModel.js";
 import breachMaxxing from "./features/breachMaxxing.js";
 
 const api = { dom, game, input, intents, breach };
-const features = [buildMaxxing, flashMaxxing, breachMaxxing, hippieMaxxing, peakMaxxing, adMaxxing];
+const features = [buildMaxxing, flashMaxxing, breachMaxxing, wildMaxxing, normandyMaxxing, hippieMaxxing, peakMaxxing, adMaxxing];
 
 for (const feature of features) {
   const missing = feature.requires.filter((name) => !api[name].available());

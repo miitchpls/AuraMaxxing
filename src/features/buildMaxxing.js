@@ -14,6 +14,7 @@ import {
   quote,
 } from "../api/game.js";
 import { confirmBuild, upgradeStructure } from "../api/intents.js";
+import { wait } from "../api/timing.js";
 import { addSection, BUTTON_CLASS, INPUT_CLASS } from "../ui/panel.js";
 
 const LABELS = {
@@ -50,25 +51,6 @@ const PARTIAL_UPGRADE_MS = 1000;
 // is a speed nobody else in the match could reach by hand.
 const RADIAL_MENU_CLICKS = 4;
 const CLICK_MS = { min: 350, max: 700 };
-
-const wait = (ms, signal) =>
-  new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const timer = setTimeout(done, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", onAbort);
-      reject(signal.reason);
-    };
-    function done() {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
 
 export const parseCount = (value) => {
   const count = Number(value);

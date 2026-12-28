@@ -1,19 +1,12 @@
 import {
+  formatTroops,
   peakTroopTarget,
-  toDisplayedTroops,
   troopIncreaseRateAt,
   troopState,
 } from "../api/game.js";
 import { addSection } from "../ui/panel.js";
 
 const REFRESH_MS = 500;
-const number = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  maximumSignificantDigits: 3,
-});
-
-export const formatTroops = (troops) =>
-  number.format(toDisplayedTroops(troops));
 
 let refreshTimer = null;
 let removeSection = null;

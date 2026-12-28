@@ -1,27 +1,10 @@
 import { allianceActions } from "../api/game.js";
 import { extendAlliance, requestAlliance } from "../api/intents.js";
+import { wait } from "../api/timing.js";
 import { addSection } from "../ui/panel.js";
 
 const POLL_INTERVAL_MS = 2000;
 const RETRY_INTERVAL_MS = 5000;
-
-const wait = (ms, signal) =>
-  new Promise((resolve, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    const timer = setTimeout(done, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    function done() {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
 
 export const actionKey = ({ type, recipient }) => `${type}:${recipient}`;
 

@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 
 import {
+  formatTroops,
   peakTroopTarget,
   toDisplayedTroops,
   troopIncreaseRateAt,
 } from "../src/api/game.js";
-import {
-  formatTroops,
-  peakGaugePosition,
-} from "../src/features/peakMaxxing.js";
+import { peakGaugePosition } from "../src/features/peakMaxxing.js";
 
 const maxTroops = 100000;
 const target = peakTroopTarget(maxTroops);

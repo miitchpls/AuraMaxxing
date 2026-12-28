@@ -3,9 +3,9 @@ const REQUEST = "auramaxxing:game-request";
 const RESPONSE = "auramaxxing:game-response";
 const ALLIANCE_PLAYER_TYPES = new Set(["HUMAN", "NATION"]);
 
-// Replies name the request they answer: a page can briefly hold two bridges (an
-// installed extension plus a freshly loaded one), and both would answer the same
-// id. The client keeps only the reply that matches what it asked for.
+// Replies name the request they answer: a page can hold two clients (an installed
+// extension plus a freshly loaded one) that share one bridge, and each keeps only
+// the replies to what it asked.
 const reply = (data) =>
   window.dispatchEvent(
     new CustomEvent(RESPONSE, { detail: JSON.stringify(data) }),
@@ -557,7 +557,274 @@ const breachState = async ({
   });
 };
 
+const boatContext = ({ screenX, screenY, worldX, worldY }) => {
+  const element = document.querySelector(BUILD_MENU);
+  const game = element?.game;
+  const player = game?.myPlayer?.();
+  if (!player) return null;
+  const point =
+    Number.isInteger(worldX) && Number.isInteger(worldY)
+      ? { x: worldX, y: worldY }
+      : element.transformHandler?.screenToWorldCoordinates(screenX, screenY);
+  const valid = Boolean(point) && game.isValidCoord(point.x, point.y);
+  return {
+    game,
+    player,
+    eventBus: element.eventBus,
+    point,
+    tile: valid ? game.ref(point.x, point.y) : null,
+  };
+};
+
+// Who the engine would refuse to land on. A disconnected ally is fair game.
+const boatObstacle = (game, player, tile) => {
+  if (!game.hasOwner(tile)) return null;
+  const owner = game.owner(tile);
+  if (owner === player) return "self";
+  if (!owner.isDisconnected() && player.isFriendly(owner)) return "friendly";
+  const immune =
+    (owner.type() === "HUMAN" && game.isSpawnImmunityActive()) ||
+    (owner.type() === "NATION" && game.isNationSpawnImmunityActive());
+  return immune ? "immune" : null;
+};
+
+const LANDING_SEARCH_TILES = 50;
+
+// The engine lands on the nearest shore of whoever owns the ordered tile, so a
+// conquered or drowned target would end the landings. This looks around it for
+// the next shore to attack, that of the owner we were after first.
+const findLanding = (game, player, target, originalOwner) => {
+  const ownerOf = (tile) => (game.hasOwner(tile) ? game.owner(tile).id() : null);
+  const attackable = (tile) => boatObstacle(game, player, tile) === null;
+  const wanted = attackable(target) ? ownerOf(target) : originalOwner;
+  const anyOwner = !game.isLand(target) || wanted === undefined;
+  const [x, y] = [game.x(target), game.y(target)];
+  let best = { score: Infinity, x: 0, y: 0 };
+  for (let dy = -LANDING_SEARCH_TILES; dy <= LANDING_SEARCH_TILES; dy++) {
+    const width = LANDING_SEARCH_TILES - Math.abs(dy);
+    for (let dx = -width; dx <= width; dx++) {
+      if (!game.isValidCoord(x + dx, y + dy)) continue;
+      const tile = game.ref(x + dx, y + dy);
+      if (!game.isLand(tile) || !game.isShore(tile) || !attackable(tile)) continue;
+      const preferred = anyOwner || ownerOf(tile) === wanted;
+      const score = Math.abs(dx) + Math.abs(dy) + (preferred ? 0 : 1000);
+      if (score < best.score) best = { score, x: x + dx, y: y + dy };
+    }
+  }
+  return best.score === Infinity ? null : { x: best.x, y: best.y };
+};
+
+const boatState = async ({ id, owner, findLaunch = false, ...where }) => {
+  const context = boatContext(where);
+  if (!context) return reply({ kind: "boatState", id, ready: false });
+  const { game, player, point, tile } = context;
+  if (tile === null) {
+    return reply({ kind: "boatState", id, ready: true, valid: false });
+  }
+
+  let launch = null;
+  const landing = findLaunch ? findLanding(game, player, tile, owner) : null;
+  if (landing) {
+    const found = await player.buildables(game.ref(landing.x, landing.y), [
+      "Transport",
+    ]);
+    const from = found.find((unit) => unit.type === "Transport")?.canBuild;
+    if (Number.isInteger(from)) launch = { x: game.x(from), y: game.y(from) };
+  }
+  const config = game.config();
+  reply({
+    kind: "boatState",
+    id,
+    ready: true,
+    valid: true,
+    target: {
+      x: point.x,
+      y: point.y,
+      owner: game.hasOwner(tile) ? game.owner(tile).id() : null,
+    },
+    tick: game.ticks(),
+    catchingUp: game.isCatchingUp(),
+    msPerTick: config.msPerTick(),
+    blastRadius: config.nukeMagnitudes("Hydrogen Bomb").outer,
+    alive: player.isAlive(),
+    spawnPhase: game.inSpawnPhase(),
+    gameOver: game.gameOver(),
+    obstacle: boatObstacle(game, player, tile),
+    troops: player.troops(),
+    landing,
+    launch,
+    boats: player.units("Transport").map((boat) => ({
+      id: boat.id(),
+      tick: boat.createdAt(),
+      x: game.x(boat.tile()),
+      y: game.y(boat.tile()),
+      troops: boat.troops(),
+    })),
+  });
+};
+
+const boatRoute = async ({ id, unitId }) => {
+  const game = document.querySelector(BUILD_MENU)?.game;
+  const plan = game?.motionPlans?.().get(unitId);
+  reply({
+    kind: "boatRoute",
+    id,
+    ready: plan !== undefined,
+    path: plan && Array.from(plan.path, (t) => ({ x: game.x(t), y: game.y(t) })),
+  });
+};
+
+const boatSend = async ({ id, percent, ...where }) => {
+  const context = boatContext(where);
+  const boatType = findEventType(
+    context?.eventBus,
+    "SendBoatAttackIntentEvent",
+    "onSendBoatAttackIntent",
+  );
+  if (!context || !boatType) {
+    return reply({ kind: "boatSend", id, ready: false, sent: false });
+  }
+  const { game, player, eventBus, tile } = context;
+  const troops = Math.floor((player.troops() * percent) / 100);
+  const sent =
+    tile !== null &&
+    player.isAlive() &&
+    troops > 0 &&
+    boatObstacle(game, player, tile) === null;
+  if (sent) eventBus.emit(new boatType(tile, troops));
+  reply({ kind: "boatSend", id, ready: true, sent, troops, tick: game.ticks() });
+};
+
+const playerInMatch = () => {
+  const { game, eventBus } = document.querySelector(BUILD_MENU) ?? {};
+  const player = game?.myPlayer?.();
+  return player ? { game, eventBus, player } : null;
+};
+
+const TERRA_NULLIUS_ID = 0;
+
+const freeLandAttacks = (player) =>
+  player
+    .outgoingAttacks()
+    .filter((a) => a.targetID === TERRA_NULLIUS_ID && !a.retreating);
+
+const troopsAttackingFreeLand = (player) =>
+  freeLandAttacks(player).reduce((troops, attack) => troops + attack.troops, 0);
+
+const attackIds = (player) => freeLandAttacks(player).map((a) => a.id);
+
+const landState = async ({ id }) => {
+  const context = playerInMatch();
+  if (!context) return reply({ kind: "landState", id, ready: false });
+  const { game, player } = context;
+  const owned = game
+    .players()
+    .reduce((tiles, other) => tiles + other.numTilesOwned(), 0);
+  reply({
+    kind: "landState",
+    id,
+    ready: true,
+    tick: game.ticks(),
+    alive: player.isAlive(),
+    spawnPhase: game.inSpawnPhase(),
+    gameOver: game.gameOver(),
+    catchingUp: game.isCatchingUp(),
+    tiles: player.numTilesOwned(),
+    freeTiles: Math.max(0, game.numLandTiles() - owned),
+    attackIds: attackIds(player),
+  });
+};
+
+// Indexed by the game's TerrainType: plains, highland, mountain.
+const PASSABLE_TERRAINS = 3;
+
+const landFront = async ({ id, pocketLimit }) => {
+  const context = playerInMatch();
+  if (!context) return reply({ kind: "landFront", id, ready: false });
+  const { game, player } = context;
+  const { borderTiles } = await player.borderTiles();
+  const clean = Array(PASSABLE_TERRAINS).fill(0);
+  const fallout = Array(PASSABLE_TERRAINS).fill(0);
+  const seen = new Set();
+  const visit = (tile) => {
+    if (game.hasOwner(tile) || !game.isLand(tile) || game.isImpassable(tile)) {
+      return;
+    }
+    seen.add(tile);
+  };
+  for (const tile of borderTiles) game.forEachNeighbor(tile, visit);
+  const tiles = seen.size;
+  for (const tile of seen) {
+    (game.hasFallout(tile) ? fallout : clean)[game.terrainType(tile)]++;
+  }
+  // The set grows while it is walked: this floods the land behind the front.
+  for (const tile of seen) {
+    if (seen.size > pocketLimit) break;
+    game.forEachNeighbor(tile, visit);
+  }
+
+  const config = game.config();
+  const maxTroops = config.maxTroops(player);
+  const oneTileLarger = Object.create(player, {
+    numTilesOwned: { value: () => player.numTilesOwned() + 1 },
+  });
+  reply({
+    kind: "landFront",
+    id,
+    ready: true,
+    tiles,
+    pocketTiles: seen.size > pocketLimit ? null : seen.size,
+    clean,
+    fallout,
+    falloutRatio: game.numTilesWithFallout() / Math.max(1, game.numLandTiles()),
+    troops: player.troops(),
+    attacking: troopsAttackingFreeLand(player),
+    maxTroops,
+    maxTroopsPerTile: config.maxTroops(oneTileLarger) - maxTroops,
+  });
+};
+
+const landAttack = async ({ id, reserve, limit, minimum }) => {
+  const context = playerInMatch();
+  const attackType = findEventType(
+    context?.eventBus,
+    "SendAttackIntentEvent",
+    "onSendAttackIntent",
+  );
+  if (!context || !attackType) {
+    return reply({ kind: "landAttack", id, ready: false, sent: false });
+  }
+  const { game, eventBus, player } = context;
+  const troops = Math.floor(
+    Math.min(
+      player.troops() - reserve,
+      limit - troopsAttackingFreeLand(player),
+    ),
+  );
+  const sent =
+    player.isAlive() &&
+    !game.inSpawnPhase() &&
+    !game.gameOver() &&
+    troops >= minimum;
+  if (sent) eventBus.emit(new attackType(null, troops));
+  reply({
+    kind: "landAttack",
+    id,
+    ready: true,
+    sent,
+    troops,
+    tick: game.ticks(),
+    attackIds: attackIds(player),
+  });
+};
+
 const handlers = {
+  landState,
+  landFront,
+  landAttack,
+  boatState,
+  boatRoute,
+  boatSend,
   breachState,
   quote,
   upgrade,
@@ -569,7 +836,7 @@ const handlers = {
   allianceCancel,
 };
 
-window.addEventListener(REQUEST, (event) => {
+const onRequest = (event) => {
   const request = JSON.parse(event.detail);
   const kind = request.kind ?? "inspect";
   const handler = Object.hasOwn(handlers, kind) ? handlers[kind] : inspect;
@@ -579,6 +846,13 @@ window.addEventListener(REQUEST, (event) => {
     }
     reply({ kind, id: request.id, ready: false });
   });
-});
+};
+
+// With two bridges listening every order would be sent twice, so the last one
+// loaded retires the one before it.
+window.auramaxxingRetireBridge?.();
+window.auramaxxingRetireBridge = () =>
+  window.removeEventListener(REQUEST, onRequest);
+window.addEventListener(REQUEST, onRequest);
 
 document.documentElement.dataset.auramaxxingBridge = "1";

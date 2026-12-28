@@ -39,6 +39,18 @@ class SendUpgradeStructureIntentEvent {
     this.amount = amount;
   }
 }
+class SendBoatAttackIntentEvent {
+  constructor(dst, troops) {
+    this.dst = dst;
+    this.troops = troops;
+  }
+}
+class SendAttackIntentEvent {
+  constructor(targetID, troops) {
+    this.targetID = targetID;
+    this.troops = troops;
+  }
+}
 class BuildUnitIntentEvent {
   constructor(unit, tile, rocketDirectionUp) {
     this.unit = unit;
@@ -49,6 +61,8 @@ class BuildUnitIntentEvent {
 // Bundled constructors lose their names, so the handlers must identify them.
 const transportHandlers = [
   [BuildUnitIntentEvent, function onBuildUnitIntent() {}],
+  [SendBoatAttackIntentEvent, function onSendBoatAttackIntent() {}],
+  [SendAttackIntentEvent, function onSendAttackIntent() {}],
   [SendUpgradeStructureIntentEvent, function onSendUpgradeStructureIntent() {}],
   [SendAllianceRequestIntentEvent, function onSendAllianceRequest() {}],
   [
@@ -538,5 +552,233 @@ assert.equal(emitted.length, 0);
 screenWorld = { x: 9, y: 9 };
 await request({ kind: "flashBuild", worldX: 5, worldY: 6, unitType: "City" });
 assert.deepEqual(emitted[0].tile, { x: 5, y: 6 });
+
+const boat = {
+  id: () => 31,
+  createdAt: () => 90,
+  tile: () => ({ x: 7, y: 8 }),
+  troops: () => 604,
+};
+const landowner = {
+  ...other,
+  isOnSameTeam: () => false,
+};
+Object.assign(rules, {
+  msPerTick: () => 100,
+  nukeMagnitudes: () => ({ inner: 80, outer: 100 }),
+});
+Object.assign(game, {
+  gameOver: () => false,
+  isCatchingUp: () => false,
+  isShore: () => true,
+  isSpawnImmunityActive: () => false,
+  isNationSpawnImmunityActive: () => false,
+  motionPlans: () =>
+    new Map([[31, { path: [{ x: 1, y: 1 }, { x: 2, y: 1 }] }]]),
+});
+targetOwner = landowner;
+ownedUnits = [boat];
+player.troops = () => 60499;
+const boatRequest = (kind, extra) =>
+  request({ kind, worldX: 800, worldY: 400, ...extra });
+
+const boats = await boatRequest("boatState");
+assert.equal(boats.blastRadius, 100);
+assert.equal(boats.obstacle, null);
+assert.equal(boats.launch, null);
+assert.deepEqual(boats.boats, [
+  { id: 31, tick: 90, x: 7, y: 8, troops: 604 },
+]);
+
+// Refs are plain numbers in the game; that is how a launch tile is recognised.
+const { x: tileX, y: tileY, owner: ownerAt } = game;
+game.x = (t) => (typeof t === "number" ? t % 1000 : t.x);
+game.y = (t) => (typeof t === "number" ? Math.floor(t / 1000) : t.y);
+player.buildables = async () => [{ type: "Transport", canBuild: 5003 }];
+const findLaunch = (owner) =>
+  boatRequest("boatState", { findLaunch: true, owner });
+let found = await findLaunch();
+assert.deepEqual(found.landing, { x: 800, y: 400 });
+assert.deepEqual(found.launch, { x: 3, y: 5 });
+
+// Conquered target: the shores around it, the original owner's first.
+const rival = { ...landowner, id: () => "rival" };
+const shores = new Map([
+  ["802,400", rival],
+  ["800,410", landowner],
+  ["800,449", landowner],
+  ["826,425", rival],
+]);
+game.isShore = ({ x, y }) => shores.has(`${x},${y}`);
+game.owner = ({ x, y }) => shores.get(`${x},${y}`) ?? player;
+const landingFor = async (owner) => (await findLaunch(owner)).landing;
+assert.deepEqual(await landingFor("other-player"), { x: 800, y: 410 });
+assert.deepEqual(await landingFor("eliminated"), { x: 802, y: 400 });
+assert.deepEqual(await landingFor(undefined), { x: 802, y: 400 });
+shores.delete("802,400");
+shores.delete("800,410");
+assert.deepEqual(await landingFor("other-player"), { x: 800, y: 449 });
+shores.delete("800,449");
+assert.equal(await landingFor("other-player"), null, "51 tiles is too far");
+Object.assign(game, { isShore: () => true, owner: ownerAt });
+
+player.buildables = async () => [{ type: "Transport", canBuild: false }];
+found = await findLaunch();
+assert.equal(found.launch, null);
+Object.assign(game, { x: tileX, y: tileY });
+
+assert.deepEqual((await request({ kind: "boatRoute", unitId: 31 })).path, [
+  { x: 1, y: 1 },
+  { x: 2, y: 1 },
+]);
+assert.equal((await request({ kind: "boatRoute", unitId: 99 })).ready, false);
+
+emitted.length = 0;
+const landing = await boatRequest("boatSend", { percent: 1 });
+assert.equal(landing.sent, true);
+assert.equal(landing.troops, 604);
+assert.equal(emitted[0] instanceof SendBoatAttackIntentEvent, true);
+assert.deepEqual({ ...emitted[0] }, { dst: { x: 800, y: 400 }, troops: 604 });
+
+emitted.length = 0;
+const refuses = async (obstacle) => {
+  assert.equal((await boatRequest("boatState")).obstacle, obstacle);
+  assert.equal((await boatRequest("boatSend", { percent: 1 })).sent, false);
+};
+targetOwner = player;
+await refuses("self");
+targetOwner = landowner;
+player.isFriendly = () => true;
+await refuses("friendly");
+landowner.isDisconnected = () => true;
+assert.equal((await boatRequest("boatState")).obstacle, null);
+landowner.isDisconnected = () => false;
+player.isFriendly = () => false;
+game.isSpawnImmunityActive = () => true;
+await refuses("immune");
+game.isSpawnImmunityActive = () => false;
+player.troops = () => 99;
+assert.equal((await boatRequest("boatSend", { percent: 1 })).sent, false);
+assert.equal(emitted.length, 0);
+
+// A 5x3 map: we own the middle column, left of it is free (one tile with
+// fallout), right of it are a rival, an impassable tile and water.
+const OWNERS = [0, 0, 1, 2, 2, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0];
+const tileOf = (x, y) => y * 5 + x;
+let myTiles = 3;
+let landTiles = 14;
+Object.assign(player, {
+  numTilesOwned: () => myTiles,
+  borderTiles: async () => ({ borderTiles: new Set([2, 7, 12]) }),
+  troops: () => 5000,
+  outgoingAttacks: () => [
+    { id: "wild", targetID: 0, troops: 300, retreating: false },
+    { id: "back", targetID: 0, troops: 50, retreating: true },
+    { id: "rival", targetID: 2, troops: 700, retreating: false },
+  ],
+});
+other.numTilesOwned = () => 2;
+Object.assign(rules, {
+  maxTroops: (p) => 100_000 + 20 * p.numTilesOwned() * p.troopsFactor(),
+});
+player.troopsFactor = () => 2;
+Object.assign(game, {
+  players: () => [player, other],
+  isCatchingUp: () => false,
+  numLandTiles: () => landTiles,
+  numTilesWithFallout: () => 7,
+  hasOwner: (t) => OWNERS[t] !== 0,
+  isLand: (t) => t !== tileOf(3, 2),
+  isImpassable: (t) => t === tileOf(3, 1),
+  hasFallout: (t) => t === tileOf(1, 2),
+  terrainType: (t) => (t === tileOf(1, 1) ? 2 : 0),
+  forEachNeighbor: (t, visit) =>
+    [t - 5, t + 5, t % 5 > 0 ? t - 1 : -1, t % 5 < 4 ? t + 1 : -1]
+      .filter((n) => n >= 0 && n < 15)
+      .forEach((n) => visit(n)),
+});
+const land = await request({ kind: "landState" });
+assert.deepEqual(land, {
+  kind: "landState",
+  id: nextId,
+  ready: true,
+  tick: 100,
+  alive: true,
+  spawnPhase: false,
+  gameOver: false,
+  catchingUp: false,
+  tiles: 3,
+  freeTiles: 9,
+  attackIds: ["wild"],
+});
+landTiles = 2;
+assert.equal((await request({ kind: "landState" })).freeTiles, 0);
+landTiles = 14;
+const front = await request({ kind: "landFront", pocketLimit: 6 });
+assert.deepEqual(front, {
+  kind: "landFront",
+  id: nextId,
+  ready: true,
+  tiles: 3,
+  pocketTiles: 6,
+  clean: [1, 0, 1],
+  fallout: [1, 0, 0],
+  falloutRatio: 0.5,
+  troops: 5000,
+  attacking: 300,
+  maxTroops: 100_120,
+  maxTroopsPerTile: 40,
+});
+const wide = await request({ kind: "landFront", pocketLimit: 5 });
+assert.equal(wide.pocketTiles, null);
+assert.equal(wide.tiles, 3);
+
+emitted.length = 0;
+const attack = (reserve, limit = 9000) =>
+  request({ kind: "landAttack", reserve, limit, minimum: 16 });
+assert.deepEqual(await attack(1000.5), {
+  kind: "landAttack",
+  id: nextId,
+  ready: true,
+  sent: true,
+  troops: 3999,
+  tick: 100,
+  attackIds: ["wild"],
+});
+assert.equal(emitted[0] instanceof SendAttackIntentEvent, true);
+assert.deepEqual({ ...emitted[0] }, { targetID: null, troops: 3999 });
+assert.equal((await attack(4984)).sent, true);
+assert.equal((await attack(1000, 800)).troops, 500);
+assert.equal((await attack(1000, 310)).sent, false);
+emitted.length = 0;
+assert.equal((await attack(4985)).sent, false);
+assert.equal((await attack(9000)).sent, false);
+playerAlive = false;
+assert.equal((await attack(0)).sent, false);
+playerAlive = true;
+for (const phase of ["inSpawnPhase", "gameOver"]) {
+  const normal = game[phase];
+  game[phase] = () => true;
+  assert.equal((await attack(0)).sent, false);
+  game[phase] = normal;
+}
+assert.equal(emitted.length, 0);
+transportHandlers.splice(2, 1);
+lobbyBus.subscriptions = new Set(transportHandlers);
+pageBus.listeners.delete(SendAttackIntentEvent);
+assert.equal((await attack(0)).ready, false);
+activePlayer = null;
+for (const kind of ["landState", "landFront", "landAttack"]) {
+  assert.equal((await request({ kind })).ready, false);
+}
+
+// A second bridge on the page takes over: nothing is sent twice.
+activePlayer = player;
+transportHandlers.push({ eventType: SendAttackIntentEvent, callback: function onSendAttackIntent() {} });
+lobbyBus.subscriptions = new Set(transportHandlers);
+await import("../src/world/gameBridge.js?again");
+emitted.length = 0;
+assert.equal((await attack(1000)).sent, true);
+assert.equal(emitted.length, 1);
 
 console.log("gameBridge ok");

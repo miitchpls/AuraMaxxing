@@ -3,7 +3,9 @@
 import {
   planFlashBuild,
   sendAllianceAction,
+  sendBoat,
   sendFlashBuild,
+  sendLandAttack,
   sendUpgrade,
 } from "./game.js";
 
@@ -15,7 +17,7 @@ const MINUTE_MS = 60000;
 // Ordered by urgency, most urgent first. Listing every feature is not required:
 // anything absent goes after the listed ones, in arrival order. Keep it short —
 // a listed feature that queues without pause starves everything below it.
-const PRIORITY = ["flashMaxxing", "buildMaxxing"];
+const PRIORITY = ["flashMaxxing", "wildMaxxing", "buildMaxxing"];
 
 export const available = () => true;
 
@@ -141,3 +143,9 @@ export const extendAlliance = (recipient, options) =>
     () => sendAllianceAction("extension", recipient, options),
     options,
   );
+
+export const launchBoat = (featureId, x, y, percent, options) =>
+  enqueue(featureId, () => sendBoat(x, y, percent), options);
+
+export const attackFreeLand = (featureId, order, options) =>
+  enqueue(featureId, () => sendLandAttack(order), options);
