@@ -818,7 +818,20 @@ const landAttack = async ({ id, reserve, limit, minimum }) => {
   });
 };
 
+const landRecall = async ({ id }) => {
+  const context = playerInMatch();
+  const cancelType = findEventType(
+    context?.eventBus,
+    "CancelAttackIntentEvent",
+    "onCancelAttackIntentEvent",
+  );
+  const attackId = context && attackIds(context.player)[0];
+  if (attackId && cancelType) context.eventBus.emit(new cancelType(attackId));
+  reply({ kind: "landRecall", id, ready: Boolean(context && cancelType) });
+};
+
 const handlers = {
+  landRecall,
   landState,
   landFront,
   landAttack,

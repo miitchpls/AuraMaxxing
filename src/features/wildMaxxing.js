@@ -9,7 +9,7 @@ import {
   usefulLandTroops,
 } from "../api/game.js";
 import { inMatch, onMatchChange } from "../api/dom.js";
-import { attackFreeLand } from "../api/intents.js";
+import { attackFreeLand, recallFreeLandAttack } from "../api/intents.js";
 import { wait } from "../api/timing.js";
 import { addSection } from "../ui/panel.js";
 
@@ -164,6 +164,25 @@ export const step = async (run, { signal, onWait } = {}) => {
   return expanding;
 };
 
+// Troops already out would go on taking land by themselves. An order still on its
+// way is waited for, or it would land after the recall.
+export const recall = async (run, signal) => {
+  while (run.lastSent !== null) {
+    const state = await landState();
+    signal.throwIfAborted();
+    if (!state.ready || state.gameOver) return;
+    if (state.tick !== run.tick) {
+      run.tick = state.tick;
+      const pending = orderPending(run, state);
+      if (state.attackIds.length > 0) {
+        const result = await recallFreeLandAttack("wildMaxxing", { signal });
+        if (!result.ready) return;
+      } else if (!pending) return;
+    }
+    await wait(POLL_INTERVAL_MS, signal);
+  }
+};
+
 const ROW_CLASS =
   "flex items-center justify-between gap-2 text-xs text-white/55";
 
@@ -191,11 +210,14 @@ const buildBody = () => {
 let removeSection = null;
 let stopMatchChange = null;
 let activeRun = null;
+let activeRecall = null;
 
 const enable = () => {
   const body = buildBody();
   const toggle = body.querySelector("[data-toggle]");
   const status = body.querySelector("[data-status]");
+
+  let run = createRun();
 
   const show = (run, text) => {
     const set = (name, value, format) => {
@@ -217,11 +239,25 @@ const enable = () => {
     show(createRun(), text);
   };
 
+  const turnOff = async () => {
+    const controller = new AbortController();
+    activeRecall = controller;
+    stop("Calling the troops back");
+    try {
+      await recall(run, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      console.error("[AuraMaxxing] wildMaxxing recall failed", error);
+    }
+    if (activeRecall === controller) show(createRun(), "Off");
+  };
+
   const start = async () => {
     const controller = new AbortController();
     const { signal } = controller;
     activeRun = controller;
-    const run = createRun();
+    activeRecall?.abort();
+    run = createRun();
     const onWait = () => show(run, "Pacing to the server limit");
     show(run, "Waiting for the game");
     try {
@@ -249,9 +285,13 @@ const enable = () => {
 
   toggle.addEventListener("change", () => {
     if (toggle.checked) void start();
-    else stop("Off");
+    else void turnOff();
   });
   stopMatchChange = onMatchChange(() => {
+    if (activeRecall !== null && !activeRecall.signal.aborted) {
+      activeRecall.abort();
+      if (activeRun === null) show(createRun(), "Off");
+    }
     if (activeRun === null) return;
     activeRun.abort();
     void start();
@@ -273,6 +313,8 @@ export default {
   disable() {
     activeRun?.abort();
     activeRun = null;
+    activeRecall?.abort();
+    activeRecall = null;
     stopMatchChange?.();
     stopMatchChange = null;
     removeSection?.();

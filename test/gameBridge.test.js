@@ -59,6 +59,12 @@ class BuildUnitIntentEvent {
   }
 }
 // Bundled constructors lose their names, so the handlers must identify them.
+class CancelAttackIntentEvent {
+  constructor(attackID) {
+    this.attackID = attackID;
+  }
+}
+
 const transportHandlers = [
   [BuildUnitIntentEvent, function onBuildUnitIntent() {}],
   [SendBoatAttackIntentEvent, function onSendBoatAttackIntent() {}],
@@ -763,12 +769,21 @@ for (const phase of ["inSpawnPhase", "gameOver"]) {
   game[phase] = normal;
 }
 assert.equal(emitted.length, 0);
+assert.equal((await request({ kind: "landRecall" })).ready, false);
+transportHandlers.push({
+  eventType: CancelAttackIntentEvent,
+  callback: function onCancelAttackIntentEvent() {},
+});
+lobbyBus.subscriptions = new Set(transportHandlers);
+assert.equal((await request({ kind: "landRecall" })).ready, true);
+assert.deepEqual(emitted, [new CancelAttackIntentEvent("wild")]);
+emitted.length = 0;
 transportHandlers.splice(2, 1);
 lobbyBus.subscriptions = new Set(transportHandlers);
 pageBus.listeners.delete(SendAttackIntentEvent);
 assert.equal((await attack(0)).ready, false);
 activePlayer = null;
-for (const kind of ["landState", "landFront", "landAttack"]) {
+for (const kind of ["landState", "landFront", "landAttack", "landRecall"]) {
   assert.equal((await request({ kind })).ready, false);
 }
 

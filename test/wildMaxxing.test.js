@@ -13,6 +13,7 @@ import {
   rivalHazard,
   step,
   troopReserve,
+  recall,
 } from "../src/features/wildMaxxing.js";
 
 const REQUEST = "auramaxxing:game-request";
@@ -103,7 +104,11 @@ let lands;
 window.addEventListener(REQUEST, ({ detail }) => {
   const { id, kind, reserve, limit, minimum } = JSON.parse(detail);
   const answers = {
-    landState: () => world,
+    landState: () => ({ ...world }),
+    landRecall: () => {
+      world.attackIds = [];
+      return { ready: true };
+    },
     landFront: () => front,
     landAttack: () => {
       const troops = Math.floor(
@@ -254,5 +259,27 @@ await assert.rejects(step(run, { signal: AbortSignal.abort() }));
 assert.equal(count("landAttack"), 0);
 world.attacks = false;
 assert.deepEqual(await step(run), { text: "Attacks unavailable", stop: true });
+
+// Turned off: an order still on its way is waited for, then called back too.
+const keepPlaying = (work, everyTick = () => {}) => {
+  const timer = setInterval(() => {
+    world.tick++;
+    everyTick();
+  }, 100);
+  return work.finally(() => clearInterval(timer));
+};
+const signal = new AbortController().signal;
+reset();
+await recall(run, signal);
+assert.deepEqual(calls, []);
+lands = false;
+await play(0);
+await play(5);
+const late = world.tick + 8;
+await keepPlaying(recall(run, signal), () => {
+  if (world.tick === late) world.attackIds = ["late"];
+});
+assert.equal(count("landRecall"), 1);
+assert.equal(count("landAttack"), 1);
 
 console.log("wildMaxxing ok");

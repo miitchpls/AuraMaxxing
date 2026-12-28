@@ -93,6 +93,7 @@ type Options = {
   dropEvery?: number;
   stallAfter?: number;
   disturb?: boolean;
+  turnOff?: boolean;
 };
 const match = async (options: Options) => {
   const { map, seed, spawn, seconds, msPerTick = 100 } = options;
@@ -167,11 +168,15 @@ const match = async (options: Options) => {
   const inFlight: { turn: number; intent: any }[] = [];
   const sends: number[] = [];
   let leastKept = 1;
+  let cancels = 0;
   class Attack {
     constructor(
       public targetID: string | null,
       public troops: number,
     ) {}
+  }
+  class Cancel {
+    constructor(public attackID: string) {}
   }
   class Boat {}
   menu.game = view;
@@ -179,8 +184,17 @@ const match = async (options: Options) => {
     subscriptions: new Set([
       { eventType: Boat, callback: function onSendBoatAttackIntent() {} },
       { eventType: Attack, callback: function onSendAttackIntent() {} },
+      { eventType: Cancel, callback: function onCancelAttackIntentEvent() {} },
     ]),
-    emit: (event: Attack) => {
+    emit: (event: Attack | Cancel) => {
+      if (event instanceof Cancel) {
+        cancels++;
+        inFlight.push({
+          turn: turn + LATENCY_TICKS,
+          intent: { type: "cancel_attack", attackID: event.attackID, clientID },
+        });
+        return;
+      }
       assert.ok(event instanceof Attack);
       assert.equal(event.targetID, null);
       assert.ok(event.troops >= 16 && event.troops <= view.myPlayer().troops());
@@ -256,6 +270,31 @@ const match = async (options: Options) => {
   }
   const expansionEnd = sends.at(-1)!;
 
+  if (options.turnOff) {
+    const before = sends.length;
+    while (sends.length === before) await step();
+    // Unticked with an order still on its way: the worst moment.
+    assert.ok(inFlight.length > 0 && freeFront().tiles > 0);
+    toggle.click();
+    const ordered = sends.length;
+    for (let i = 0; i < 15; i++) await step();
+    const tiles = me.numTilesOwned();
+    let most = tiles;
+    for (let i = 0; i < 50; i++) {
+      await step();
+      most = Math.max(most, me.numTilesOwned());
+    }
+    assert.equal(sends.length, ordered);
+    assert.equal(most, tiles, "kept expanding after it was turned off");
+    assert.equal(me.outgoingAttacks().length, 0);
+    assert.ok(cancels > 0);
+    assert.equal(text("status"), "Off");
+    print(`turned off: ${cancels} recalls, no tile taken 1.5 s later`);
+    toggle.click();
+    for (let i = 0; i < 40; i++) await step();
+    assert.ok(sends.length > ordered, "resumes when turned on again");
+  }
+
   if (options.disturb) {
     assert.equal(text("status"), NOTHING_FREE);
     // A nuke's worth of our own land turns into free land with fallout.
@@ -328,6 +367,7 @@ const jobs = [
   { map, seed, spawn, seconds: 40, msPerTick: 20 },
   { map, seed, spawn, seconds: 40, dropEvery: 3 },
   { map, seed, spawn, seconds: 40, stallAfter: 4 },
+  { map, seed, spawn, seconds: 10, turnOff: true },
 ];
 const PROCESSES = 4;
 const play = async () => {

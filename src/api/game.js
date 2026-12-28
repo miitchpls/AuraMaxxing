@@ -267,3 +267,5 @@ export const landFront = () =>
 // Tops the attacks on free land up to `limit` troops, never dipping into the
 // reserve.
 export const sendLandAttack = (order) => ask({ kind: "landAttack", ...order });
+// Calls one attack on free land home, which costs no troops.
+export const sendLandRecall = () => ask({ kind: "landRecall" });

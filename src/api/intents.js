@@ -6,6 +6,7 @@ import {
   sendBoat,
   sendFlashBuild,
   sendLandAttack,
+  sendLandRecall,
   sendUpgrade,
 } from "./game.js";
 
@@ -149,3 +150,6 @@ export const launchBoat = (featureId, x, y, percent, options) =>
 
 export const attackFreeLand = (featureId, order, options) =>
   enqueue(featureId, () => sendLandAttack(order), options);
+
+export const recallFreeLandAttack = (featureId, options) =>
+  enqueue(featureId, sendLandRecall, options);
